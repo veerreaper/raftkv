@@ -44,16 +44,22 @@ flowchart LR
 
 ## Test evidence
 
+`cargo build --locked --release` followed by `python scripts/tcp_failover.py` starts five independent loopback TCP processes, waits for a stable leader, kills it, and checks that a different leader emerges in a higher term. The script uses temporary journals and cleans up its processes. This checks network election liveness, not client write availability. It runs in Windows and Linux CI.
+
+The `automatic_cluster` integration test drives five durable event engines with logical time, commits a write, drops the leader, waits for an automatic replacement, commits a read, and reopens the original journal before checking catch-up.
+
+`history::check` provides a bounded exhaustive checker for up to 64 completed operations, with an independent sequential KV model and real-time precedence constraints. It returns an explicit inconclusive result on search-budget exhaustion. Pending operations and large production histories remain unsupported.
+
 `cargo test --locked` runs protocol, codec, persistence, KV retry, leader crash, and partition scenarios. The seeded test runs 10,000 seeds, each with 100 campaign, proposal, replication, crash, restart, partition, or heal actions. It checks election safety among live nodes, matching log prefixes, and agreement of overlapping committed prefixes after each action. These checks do not replace a history linearizability checker or a formal proof.
 
 The journal test truncates the final record at each byte boundary and checks recovery of the previous complete state. This is file truncation injection, not a process-kill or physical power-loss test. See [verification notes](docs/verification.md).
 
 ## Remaining requirements
 
-- Automatic randomized elections, node runtime, authenticated remote deployment, and end-to-end network cluster tests. The current TCP transport provides bounded RPC framing, per-I/O timeouts, durable dispatch, and loopback-only connections.
+- Authenticated remote deployment, concurrent network I/O, client network API, and network write-failover tests. The current development runtime provides randomized election timers, bounded RPC framing, per-I/O timeouts, durable dispatch, and loopback-only connections. Slow peers can delay its single-threaded event loop.
 - Snapshots, log compaction, snapshot installation, and bounded session retention.
 - Queued message delay/drop/duplication/reordering simulation and persistent crash/restart integration.
-- Linearizability history checker, slow-disk and clock-skew scenarios, and sanitizer checks.
+- Broader linearizability history coverage, slow-disk and clock-skew scenarios, and sanitizer checks.
 - Live browser visualizer, trace playback, hero recording, measured benchmarks, and deployment documentation.
 
 The original portfolio brief is not yet complete. No throughput, availability, or production-readiness claim is made.

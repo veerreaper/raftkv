@@ -16,3 +16,5 @@ jobs:
       - run: cargo +1.97.0 test --locked
       - run: cargo +1.97.0 build --locked --release
       - run: cargo +1.97.0 run --locked --release
+      - name: Five-process TCP leader failover
+        run: python scripts/tcp_failover.py

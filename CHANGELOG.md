@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Add a five-process TCP election-failover script to Windows and Linux CI.
+- Add durable automatic elections and a bounded client-history checker.
 - Add bounded binary RPC framing and loopback TCP transport with durable dispatch.
 - Add vote and append transitions, leader progress and quorum commit tracking.
 - Add locked durable journals and protocol persistence wrapper.
