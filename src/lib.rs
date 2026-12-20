@@ -2,6 +2,7 @@
 //! Callers must durably persist term, vote and log before sending RPC responses.
 
 pub mod durable;
+pub mod history;
 pub mod kv;
 pub mod leader;
 pub mod simulation;
