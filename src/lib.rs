@@ -6,6 +6,7 @@ pub mod engine;
 pub mod history;
 pub mod kv;
 pub mod leader;
+pub mod runtime;
 pub mod simulation;
 pub mod storage;
 pub mod timer;
