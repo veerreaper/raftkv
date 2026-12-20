@@ -50,7 +50,7 @@ The journal test truncates the final record at each byte boundary and checks rec
 
 ## Remaining requirements
 
-- TCP transport, bounded RPC framing, timeouts, automatic randomized elections, and authenticated deployment configuration.
+- Automatic randomized elections, node runtime, authenticated remote deployment, and end-to-end network cluster tests. The current TCP transport provides bounded RPC framing, per-I/O timeouts, durable dispatch, and loopback-only connections.
 - Snapshots, log compaction, snapshot installation, and bounded session retention.
 - Queued message delay/drop/duplication/reordering simulation and persistent crash/restart integration.
 - Linearizability history checker, slow-disk and clock-skew scenarios, and sanitizer checks.

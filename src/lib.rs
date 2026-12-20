@@ -6,6 +6,7 @@ pub mod kv;
 pub mod leader;
 pub mod simulation;
 pub mod storage;
+pub mod transport;
 pub mod wire;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
