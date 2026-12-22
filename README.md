@@ -61,7 +61,7 @@ The journal test truncates the final record at each byte boundary and checks rec
 ## Remaining requirements
 
 - Authenticated remote deployment, concurrent network I/O, client network API, and network write-failover tests. The current development runtime provides randomized election timers, bounded RPC framing, per-I/O timeouts, durable dispatch, and loopback-only connections. Slow peers can delay its single-threaded event loop.
-- Snapshots, log compaction, snapshot installation, and bounded session retention.
+- Physical journal reclamation, chunked snapshot transfer, automatic compaction policy, and bounded session retention. Embedded checkpoints, retained-prefix compaction, and single-frame follower snapshot installation are implemented and tested; see [checkpoint details](docs/checkpoints.md).
 - Queued message delay/drop/duplication/reordering simulation and persistent crash/restart integration.
 - Broader linearizability history coverage, slow-disk and clock-skew scenarios, and sanitizer checks.
 - Live browser visualizer, trace playback, hero recording, measured benchmarks, and deployment documentation.

@@ -173,6 +173,10 @@ mod tests {
     #[test]
     fn rpc_roundtrip_and_every_truncated_prefix() {
         let messages = [
+            Message::Snapshot {
+                term: 3,
+                data: vec![0, 255, 1, 2],
+            },
             Message::Vote(VoteRequest {
                 term: 3,
                 candidate: 9,
