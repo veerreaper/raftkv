@@ -78,6 +78,29 @@ impl Cluster {
             if peer == leader || !self.connected(leader, peer) {
                 continue;
             }
+            if self.progress[leader].needs_snapshot(&self.nodes[leader], peer as u64) {
+                let term = self.nodes[leader].term;
+                let data = self.nodes[leader].checkpoint.clone();
+                let checkpoint =
+                    crate::checkpoint::Checkpoint::decode(&data).expect("valid leader checkpoint");
+                let reply = self.nodes[peer]
+                    .install_snapshot(term, &data)
+                    .expect("valid snapshot installation");
+                let acknowledged = crate::AppendRequest {
+                    term,
+                    previous_index: checkpoint.index,
+                    previous_term: checkpoint.term,
+                    entries: Vec::new(),
+                    leader_commit: checkpoint.index,
+                };
+                self.progress[leader].append_reply(
+                    &mut self.nodes[leader],
+                    peer as u64,
+                    &acknowledged,
+                    &reply,
+                );
+                continue;
+            }
             if let Some(request) =
                 self.progress[leader].append_request(&self.nodes[leader], peer as u64)
             {
@@ -102,14 +125,19 @@ impl Cluster {
                 {
                     return Err(format!("two leaders in term {}", first.term));
                 }
-                let shared_commit = first.commit.min(second.commit);
-                if first.log[..shared_commit] != second.log[..shared_commit] {
-                    return Err("committed logs diverged".into());
+                let start = first.base_index.max(second.base_index);
+                let end = first.last_index().min(second.last_index());
+                let mut matching_prefix = first.term_at(start) == second.term_at(start);
+                if start <= first.commit.min(second.commit) && !matching_prefix {
+                    return Err("committed snapshot boundary diverged".into());
                 }
-                for index in 0..first.log.len().min(second.log.len()) {
-                    if first.log[index].term == second.log[index].term
-                        && first.log[..=index] != second.log[..=index]
-                    {
+                for index in start + 1..=end {
+                    let same = first.entry_at(index) == second.entry_at(index);
+                    if index <= first.commit.min(second.commit) && !same {
+                        return Err("committed logs diverged".into());
+                    }
+                    matching_prefix &= same;
+                    if first.term_at(index) == second.term_at(index) && !matching_prefix {
                         return Err("log matching violation".into());
                     }
                 }
