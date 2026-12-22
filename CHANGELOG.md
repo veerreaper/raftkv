@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Add bounded client admission and completion only after commit/application, including retry and leadership-loss behavior; network client integration remains pending.
 - Extend simulator replication and invariants to compacted logs; test leader failover and recovery of a replica missing all pre-snapshot writes.
 - Persist embedded checkpoints and compact committed in-memory prefixes while preserving absolute log indexes; physical journal reclamation remains pending.
 - Add immutable checkpoint files with applied index, term, bounded decoding, corruption detection, and committed-suffix recovery.

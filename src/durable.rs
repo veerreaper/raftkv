@@ -66,7 +66,7 @@ impl DurableNode {
             Ok(app)
         }
     }
-    fn healthy(&self) -> io::Result<()> {
+    pub(crate) fn healthy(&self) -> io::Result<()> {
         if self.failed {
             Err(io::Error::other(
                 "node stopped after persistence failure; reopen to recover",
