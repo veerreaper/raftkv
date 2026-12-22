@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Add immutable checkpoint files with applied index, term, bounded decoding, corruption detection, and committed-suffix recovery.
 - Add bounded application snapshot encoding and restoration with client retry records; Raft log compaction and snapshot transfer remain pending.
 - Add a five-process TCP election-failover script to Windows and Linux CI.
 - Add durable automatic elections and a bounded client-history checker.

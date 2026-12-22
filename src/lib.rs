@@ -1,6 +1,7 @@
 //! Raft protocol state transitions. Transport and durable storage are separate layers.
 //! Callers must durably persist term, vote and log before sending RPC responses.
 
+pub mod checkpoint;
 pub mod durable;
 pub mod engine;
 pub mod history;
