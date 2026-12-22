@@ -36,6 +36,9 @@ pub struct Node {
     pub log: Vec<Entry>,
     pub commit: usize,
     pub role: Role,
+    pub base_index: usize,
+    pub base_term: u64,
+    pub checkpoint: Vec<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -64,20 +67,39 @@ pub struct Reply {
 impl Node {
     /// Absolute index of the final log entry; zero denotes the initial boundary.
     pub fn last_index(&self) -> usize {
-        self.log.len()
+        self.base_index + self.log.len()
     }
     pub fn term_at(&self, index: usize) -> Option<u64> {
-        if index == 0 {
-            Some(0)
+        if index == self.base_index {
+            Some(self.base_term)
         } else {
-            self.log.get(index - 1).map(|entry| entry.term)
+            self.entry_at(index).map(|entry| entry.term)
         }
     }
     pub fn entry_at(&self, index: usize) -> Option<&Entry> {
-        index.checked_sub(1).and_then(|offset| self.log.get(offset))
+        index
+            .checked_sub(self.base_index)?
+            .checked_sub(1)
+            .and_then(|offset| self.log.get(offset))
     }
     pub fn entries_after(&self, index: usize) -> Option<&[Entry]> {
-        self.log.get(index..)
+        self.log.get(index.checked_sub(self.base_index)?..)
+    }
+    /// Compact only after a validated application checkpoint has been captured.
+    /// Persist this entire state before acknowledging further protocol operations.
+    pub fn compact(&mut self, checkpoint: &checkpoint::Checkpoint) -> Result<(), &'static str> {
+        if checkpoint.index < self.base_index
+            || checkpoint.index > self.commit
+            || self.term_at(checkpoint.index) != Some(checkpoint.term)
+        {
+            return Err("checkpoint does not match committed prefix");
+        }
+        let encoded = checkpoint.encode().map_err(|_| "invalid checkpoint")?;
+        self.log.drain(..checkpoint.index - self.base_index);
+        self.base_index = checkpoint.index;
+        self.base_term = checkpoint.term;
+        self.checkpoint = encoded;
+        Ok(())
     }
     pub fn new(id: u64) -> Self {
         Self {
@@ -87,6 +109,9 @@ impl Node {
             log: Vec::new(),
             commit: 0,
             role: Role::Follower,
+            base_index: 0,
+            base_term: 0,
+            checkpoint: Vec::new(),
         }
     }
 
@@ -146,12 +171,13 @@ impl Node {
             };
         }
         for (offset, entry) in request.entries.iter().enumerate() {
-            let index = request.previous_index + offset;
+            let absolute = request.previous_index + offset;
+            let index = absolute - self.base_index;
             if let Some(existing) = self.log.get(index)
                 && existing.term != entry.term
             {
                 // A valid Raft leader cannot overwrite a committed entry.
-                if index < self.commit {
+                if absolute < self.commit {
                     return Reply {
                         term: self.term,
                         accepted: false,

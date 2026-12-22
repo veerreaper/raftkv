@@ -47,6 +47,14 @@ fn encode(node: &Node) -> io::Result<Vec<u8>> {
         put(&mut out, entry.command.len() as u64);
         out.extend_from_slice(&entry.command);
     }
+    out.extend_from_slice(b"SNAP0001");
+    put(&mut out, node.base_index as u64);
+    put(&mut out, node.base_term);
+    put(&mut out, node.checkpoint.len() as u64);
+    out.extend_from_slice(&node.checkpoint);
+    if out.len() > LIMIT {
+        return Err(invalid());
+    }
     Ok(out)
 }
 fn decode(mut bytes: &[u8]) -> io::Result<Node> {
@@ -77,7 +85,30 @@ fn decode(mut bytes: &[u8]) -> io::Result<Node> {
             command,
         });
     }
-    if !bytes.is_empty() || commit > log.len() {
+    let (base_index, base_term, checkpoint) = if bytes.is_empty() {
+        (0, 0, Vec::new())
+    } else {
+        if bytes.get(..8) != Some(b"SNAP0001".as_slice()) {
+            return Err(invalid());
+        }
+        bytes = &bytes[8..];
+        let index = usize::try_from(number(&mut bytes)?).map_err(|_| invalid())?;
+        let base_term = number(&mut bytes)?;
+        let length = usize::try_from(number(&mut bytes)?).map_err(|_| invalid())?;
+        let checkpoint = bytes.get(..length).ok_or_else(invalid)?.to_vec();
+        bytes = &bytes[length..];
+        if index > 0 {
+            let parsed = crate::checkpoint::Checkpoint::decode(&checkpoint)?;
+            if parsed.index != index || parsed.term != base_term {
+                return Err(invalid());
+            }
+        } else if base_term != 0 {
+            return Err(invalid());
+        }
+        (index, base_term, checkpoint)
+    };
+    let last_index = base_index.checked_add(log.len()).ok_or_else(invalid)?;
+    if !bytes.is_empty() || commit > last_index || commit < base_index || base_term > term {
         return Err(invalid());
     }
     Ok(Node {
@@ -87,6 +118,9 @@ fn decode(mut bytes: &[u8]) -> io::Result<Node> {
         log,
         commit,
         role: Role::Follower,
+        base_index,
+        base_term,
+        checkpoint,
     })
 }
 

@@ -28,6 +28,22 @@ impl DurableNode {
     pub fn state(&self) -> &Node {
         &self.node
     }
+    pub fn compact(&mut self, application: &crate::kv::StateMachine) -> io::Result<()> {
+        self.healthy()?;
+        let checkpoint = crate::checkpoint::Checkpoint::capture(&self.node, application)?;
+        self.node.compact(&checkpoint).map_err(io::Error::other)?;
+        self.persist()
+    }
+    pub fn restore_application(&self) -> io::Result<crate::kv::StateMachine> {
+        self.healthy()?;
+        if !self.node.checkpoint.is_empty() {
+            crate::checkpoint::Checkpoint::decode(&self.node.checkpoint)?.replay_suffix(&self.node)
+        } else {
+            let mut app = crate::kv::StateMachine::default();
+            app.apply_committed(&self.node).map_err(io::Error::other)?;
+            Ok(app)
+        }
+    }
     fn healthy(&self) -> io::Result<()> {
         if self.failed {
             Err(io::Error::other(

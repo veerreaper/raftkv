@@ -8,4 +8,6 @@ The binary file contains an eight-byte `RKCP0001` format marker, little-endian 6
 
 `replay_suffix` verifies the checkpoint index and term against the node's committed log, then applies later committed entries. Tests compare this recovery path to full log replay, reject every truncated prefix and single-byte corruption of a fixture, and verify that an existing checkpoint cannot be overwritten.
 
-Next integration steps are checkpoint activation, retained-log offsets, follower snapshot installation, and crash testing around compaction. Until those are complete, these artifacts are an intermediate recovery component rather than complete Raft snapshot support.
+`DurableNode::compact` now embeds the checkpoint and its boundary in the next durable journal record and removes the committed prefix from the retained in-memory log. Absolute log indexes remain unchanged. `restore_application` loads that embedded checkpoint and applies the committed suffix. Older journal records without the snapshot extension remain readable. An integration test compacts a node, closes and reopens it, appends a later entry at its absolute index, and checks application recovery and deduplication.
+
+The journal remains append-only: older records are not physically reclaimed. Remaining work includes journal rewrite/rotation, follower snapshot installation, and crash injection around compaction. Full Raft snapshot support is still incomplete.
