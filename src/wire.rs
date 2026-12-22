@@ -8,6 +8,7 @@ pub enum Message {
     Vote(VoteRequest),
     Append(AppendRequest),
     Response(Reply),
+    Snapshot { term: u64, data: Vec<u8> },
 }
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid Raft RPC frame")
@@ -33,6 +34,15 @@ impl Message {
     pub fn encode(&self) -> io::Result<Vec<u8>> {
         let mut out = b"RK01".to_vec();
         match self {
+            Self::Snapshot { term, data } => {
+                if data.len().saturating_add(21) > MAX_FRAME {
+                    return Err(invalid());
+                }
+                out.push(3);
+                put(&mut out, *term);
+                put(&mut out, data.len() as u64);
+                out.extend(data);
+            }
             Self::Vote(vote) => {
                 out.push(0);
                 put(&mut out, vote.term);
@@ -76,6 +86,13 @@ impl Message {
         let tag = take(&mut input, 1)?[0];
         let term = number(&mut input)?;
         let result = match tag {
+            3 => {
+                let length = index(&mut input)?;
+                Self::Snapshot {
+                    term,
+                    data: take(&mut input, length)?.to_vec(),
+                }
+            }
             0 => Self::Vote(VoteRequest {
                 term,
                 candidate: number(&mut input)?,

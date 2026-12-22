@@ -34,8 +34,8 @@ impl Engine {
             }
             Some(Action::Heartbeat) => {
                 for peer in &self.peers {
-                    if let Some(request) = self.node.append_request(*peer)? {
-                        outgoing.push((*peer, Message::Append(request)));
+                    if let Some(request) = self.node.replication_message(*peer)? {
+                        outgoing.push((*peer, request));
                     }
                 }
             }
@@ -45,6 +45,14 @@ impl Engine {
     }
     pub fn receive(&mut self, now: u64, request: Message) -> io::Result<Reply> {
         match request {
+            Message::Snapshot { term, data } => {
+                let current = term >= self.node.state().term;
+                let reply = self.node.install_snapshot(term, &data)?;
+                if current {
+                    self.timer.contact(now).map_err(io::Error::other)?;
+                }
+                Ok(reply)
+            }
             Message::Vote(vote) => {
                 let reply = self.node.request_vote(&vote)?;
                 if reply.accepted {
@@ -68,6 +76,17 @@ impl Engine {
     }
     pub fn response(&mut self, peer: u64, request: &Message, reply: &Reply) -> io::Result<()> {
         match request {
+            Message::Snapshot { term, data } => {
+                let snapshot = crate::checkpoint::Checkpoint::decode(data)?;
+                let acknowledged = crate::AppendRequest {
+                    term: *term,
+                    previous_index: snapshot.index,
+                    previous_term: snapshot.term,
+                    entries: Vec::new(),
+                    leader_commit: snapshot.index,
+                };
+                self.node.append_reply(peer, &acknowledged, reply)
+            }
             Message::Vote(vote) => self.node.vote_reply(peer, vote.term, reply),
             Message::Append(append) => self.node.append_reply(peer, append, reply),
             Message::Response(_) => Err(io::Error::new(

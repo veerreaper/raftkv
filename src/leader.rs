@@ -10,6 +10,14 @@ pub struct Progress {
 }
 
 impl Progress {
+    pub fn needs_snapshot(&self, node: &Node, peer: u64) -> bool {
+        node.role == Role::Leader
+            && peer != node.id
+            && self
+                .next
+                .get(&peer)
+                .is_some_and(|next| *next < node.base_index)
+    }
     pub fn new(members: impl IntoIterator<Item = u64>, node: &Node) -> Result<Self, &'static str> {
         let members: BTreeSet<_> = members.into_iter().collect();
         if !members.contains(&node.id) {

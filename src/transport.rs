@@ -59,6 +59,7 @@ fn configure(stream: &TcpStream, timeout: Duration) -> io::Result<()> {
 /// Dispatches through the durable boundary. Caller owns the node exclusively.
 pub fn dispatch(node: &mut DurableNode, message: Message) -> io::Result<Reply> {
     match message {
+        Message::Snapshot { term, data } => node.install_snapshot(term, &data),
         Message::Vote(request) => node.request_vote(&request),
         Message::Append(request) => node.append_entries(&request),
         Message::Response(_) => Err(io::Error::new(

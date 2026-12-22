@@ -28,6 +28,28 @@ impl DurableNode {
     pub fn state(&self) -> &Node {
         &self.node
     }
+    pub fn replication_message(&self, peer: u64) -> io::Result<Option<crate::wire::Message>> {
+        self.healthy()?;
+        if self.progress.needs_snapshot(&self.node, peer) {
+            return Ok(Some(crate::wire::Message::Snapshot {
+                term: self.node.term,
+                data: self.node.checkpoint.clone(),
+            }));
+        }
+        Ok(self
+            .progress
+            .append_request(&self.node, peer)
+            .map(crate::wire::Message::Append))
+    }
+    pub fn install_snapshot(&mut self, term: u64, bytes: &[u8]) -> io::Result<Reply> {
+        self.healthy()?;
+        let reply = self
+            .node
+            .install_snapshot(term, bytes)
+            .map_err(|message| io::Error::new(io::ErrorKind::InvalidData, message))?;
+        self.persist()?;
+        Ok(reply)
+    }
     pub fn compact(&mut self, application: &crate::kv::StateMachine) -> io::Result<()> {
         self.healthy()?;
         let checkpoint = crate::checkpoint::Checkpoint::capture(&self.node, application)?;

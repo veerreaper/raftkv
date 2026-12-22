@@ -65,6 +65,44 @@ pub struct Reply {
 }
 
 impl Node {
+    /// Install a validated leader checkpoint without rolling back committed state.
+    pub fn install_snapshot(
+        &mut self,
+        leader_term: u64,
+        bytes: &[u8],
+    ) -> Result<Reply, &'static str> {
+        if leader_term < self.term {
+            return Ok(Reply {
+                term: self.term,
+                accepted: false,
+            });
+        }
+        let snapshot = checkpoint::Checkpoint::decode(bytes).map_err(|_| "invalid snapshot")?;
+        if snapshot.term > leader_term {
+            return Err("snapshot term exceeds leader term");
+        }
+        self.observe_term(leader_term);
+        self.role = Role::Follower;
+        if snapshot.index <= self.commit {
+            return Ok(Reply {
+                term: self.term,
+                accepted: true,
+            });
+        }
+        if self.term_at(snapshot.index) == Some(snapshot.term) {
+            self.log.drain(..snapshot.index - self.base_index);
+        } else {
+            self.log.clear();
+        }
+        self.base_index = snapshot.index;
+        self.base_term = snapshot.term;
+        self.commit = snapshot.index;
+        self.checkpoint = bytes.to_vec();
+        Ok(Reply {
+            term: self.term,
+            accepted: true,
+        })
+    }
     /// Absolute index of the final log entry; zero denotes the initial boundary.
     pub fn last_index(&self) -> usize {
         self.base_index + self.log.len()
