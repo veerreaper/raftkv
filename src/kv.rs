@@ -34,12 +34,15 @@ pub struct StateMachine {
 
 impl StateMachine {
     pub fn apply_committed(&mut self, node: &crate::Node) -> Result<Vec<Outcome>, &'static str> {
-        if node.commit > node.log.len() || self.applied > node.commit {
+        if node.commit > node.last_index() || self.applied > node.commit {
             return Err("invalid applied index");
         }
         let mut outcomes = Vec::new();
         while self.applied < node.commit {
-            let command = Command::decode(&node.log[self.applied].command)?;
+            let entry = node
+                .entry_at(self.applied + 1)
+                .ok_or("application needs snapshot before retained log")?;
+            let command = Command::decode(&entry.command)?;
             outcomes.push(self.apply(command));
         }
         Ok(outcomes)

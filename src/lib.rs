@@ -62,6 +62,23 @@ pub struct Reply {
 }
 
 impl Node {
+    /// Absolute index of the final log entry; zero denotes the initial boundary.
+    pub fn last_index(&self) -> usize {
+        self.log.len()
+    }
+    pub fn term_at(&self, index: usize) -> Option<u64> {
+        if index == 0 {
+            Some(0)
+        } else {
+            self.log.get(index - 1).map(|entry| entry.term)
+        }
+    }
+    pub fn entry_at(&self, index: usize) -> Option<&Entry> {
+        index.checked_sub(1).and_then(|offset| self.log.get(offset))
+    }
+    pub fn entries_after(&self, index: usize) -> Option<&[Entry]> {
+        self.log.get(index..)
+    }
     pub fn new(id: u64) -> Self {
         Self {
             id,
@@ -88,16 +105,16 @@ impl Node {
         VoteRequest {
             term: self.term,
             candidate: self.id,
-            last_index: self.log.len(),
-            last_term: self.log.last().map_or(0, |entry| entry.term),
+            last_index: self.last_index(),
+            last_term: self.term_at(self.last_index()).expect("last log term"),
         }
     }
 
     pub fn request_vote(&mut self, request: &VoteRequest) -> Reply {
         self.observe_term(request.term);
         let local = (
-            self.log.last().map_or(0, |entry| entry.term),
-            self.log.len(),
+            self.term_at(self.last_index()).expect("last log term"),
+            self.last_index(),
         );
         let eligible = self.voted_for.is_none() || self.voted_for == Some(request.candidate);
         let accepted = request.term == self.term
@@ -121,13 +138,7 @@ impl Node {
             };
         }
         self.role = Role::Follower;
-        let previous_matches = if request.previous_index == 0 {
-            request.previous_term == 0
-        } else {
-            self.log
-                .get(request.previous_index - 1)
-                .is_some_and(|e| e.term == request.previous_term)
-        };
+        let previous_matches = self.term_at(request.previous_index) == Some(request.previous_term);
         if !previous_matches {
             return Reply {
                 term: self.term,
@@ -168,6 +179,22 @@ impl Node {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn absolute_log_accessors_handle_initial_and_out_of_range_boundaries() {
+        let mut node = Node::new(1);
+        assert_eq!(node.last_index(), 0);
+        assert_eq!(node.term_at(0), Some(0));
+        assert_eq!(node.entry_at(0), None);
+        assert_eq!(node.entries_after(0), Some(&[][..]));
+        node.log = vec![entry(2), entry(3)];
+        assert_eq!(node.last_index(), 2);
+        assert_eq!(node.term_at(1), Some(2));
+        assert_eq!(node.entry_at(2), Some(&entry(3)));
+        assert_eq!(node.entries_after(1), Some(&[entry(3)][..]));
+        assert_eq!(node.term_at(3), None);
+        assert_eq!(node.entry_at(usize::MAX), None);
+        assert_eq!(node.entries_after(usize::MAX), None);
+    }
     fn entry(term: u64) -> Entry {
         Entry {
             term,

@@ -37,7 +37,7 @@ impl Progress {
         if node.role == Role::Candidate && self.votes.len() > self.members.len() / 2 {
             node.role = Role::Leader;
             for peer in &self.members {
-                self.next.insert(*peer, node.log.len());
+                self.next.insert(*peer, node.last_index());
                 self.matched.insert(*peer, 0);
             }
         }
@@ -66,7 +66,7 @@ impl Progress {
             command,
         });
         self.advance_commit(node);
-        Ok(node.log.len())
+        Ok(node.last_index())
     }
 
     pub fn append_request(&self, node: &Node, peer: u64) -> Option<AppendRequest> {
@@ -77,12 +77,8 @@ impl Progress {
         Some(AppendRequest {
             term: node.term,
             previous_index: next,
-            previous_term: if next == 0 {
-                0
-            } else {
-                node.log[next - 1].term
-            },
-            entries: node.log[next..].to_vec(),
+            previous_term: node.term_at(next)?,
+            entries: node.entries_after(next)?.to_vec(),
             leader_commit: node.commit,
         })
     }
@@ -115,7 +111,7 @@ impl Progress {
     }
 
     fn advance_commit(&self, node: &mut Node) {
-        for index in (node.commit + 1..=node.log.len()).rev() {
+        for index in (node.commit + 1..=node.last_index()).rev() {
             let acknowledgments = self
                 .members
                 .iter()
@@ -123,7 +119,7 @@ impl Progress {
                     **peer == node.id || self.matched.get(peer).copied().unwrap_or(0) >= index
                 })
                 .count();
-            if acknowledgments > self.members.len() / 2 && node.log[index - 1].term == node.term {
+            if acknowledgments > self.members.len() / 2 && node.term_at(index) == Some(node.term) {
                 node.commit = index;
                 break;
             }

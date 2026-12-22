@@ -24,15 +24,13 @@ fn checksum(bytes: &[u8]) -> u64 {
 }
 impl Checkpoint {
     pub fn capture(node: &Node, application: &StateMachine) -> io::Result<Self> {
-        if application.applied > node.commit || node.commit > node.log.len() {
+        if application.applied > node.commit || node.commit > node.last_index() {
             return Err(invalid("snapshot is beyond committed log"));
         }
         let index = application.applied;
-        let term = if index == 0 {
-            0
-        } else {
-            node.log[index - 1].term
-        };
+        let term = node
+            .term_at(index)
+            .ok_or_else(|| invalid("checkpoint precedes retained log"))?;
         Ok(Self {
             index,
             term,
@@ -100,8 +98,7 @@ impl Checkpoint {
     }
     pub fn replay_suffix(mut self, node: &Node) -> io::Result<StateMachine> {
         if self.index > node.commit
-            || (self.index > 0
-                && node.log.get(self.index - 1).map(|entry| entry.term) != Some(self.term))
+            || (self.index > 0 && node.term_at(self.index) != Some(self.term))
         {
             return Err(invalid("checkpoint does not match committed log"));
         }
