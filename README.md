@@ -46,6 +46,8 @@ flowchart LR
 
 ## Test evidence
 
+`tests/queued_network.rs` independently schedules requests and replies with seeded drops, duplication, and reordering. Set `RAFTKV_ASYNC_SEEDS=10000` to run the CI workload (500 actions per seed). It checks historical election safety, committed-prefix agreement, leader completeness, and log matching, and rejects runs that never elect or commit. This harness currently keeps nodes in memory; it does not combine queued delivery with disk failure.
+
 `cargo build --locked --release` followed by `python scripts/tcp_failover.py` starts five independent loopback TCP processes, waits for a stable leader, kills it, and checks that a different leader emerges in a higher term. The script uses temporary journals and cleans up its processes. This checks network election liveness, not client write availability. It runs in Windows and Linux CI.
 
 The `automatic_cluster` integration test drives five durable event engines with logical time, commits a write, drops the leader, waits for an automatic replacement, commits a read, and reopens the original journal before checking catch-up.

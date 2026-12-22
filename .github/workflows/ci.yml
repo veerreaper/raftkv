@@ -14,6 +14,8 @@ jobs:
       - run: cargo +1.97.0 fmt --check
       - run: cargo +1.97.0 clippy --locked --all-targets -- -D warnings
       - run: cargo +1.97.0 test --locked
+        env:
+          RAFTKV_ASYNC_SEEDS: '10000'
       - run: cargo +1.97.0 build --locked --release
       - run: cargo +1.97.0 run --locked --release
       - name: Five-process TCP leader failover
