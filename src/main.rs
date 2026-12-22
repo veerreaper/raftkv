@@ -5,6 +5,15 @@ use raftkv::{
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|arg| arg == "visualize") {
+        let path = args
+            .get(2)
+            .map(String::as_str)
+            .unwrap_or("raftkv-replay.html");
+        std::fs::write(path, raftkv::visual::demo_html()?)?;
+        println!("Open {path} in a browser");
+        return Ok(());
+    }
     if args.get(1).is_some_and(|arg| arg == "serve") {
         if args.len() < 5 {
             return Err("usage: raftkv serve ID JOURNAL ID=127.0.0.1:PORT ...".into());

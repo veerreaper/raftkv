@@ -9,6 +9,9 @@ pub struct Cluster {
 }
 
 impl Cluster {
+    pub fn is_alive(&self, id: usize) -> bool {
+        self.alive[id]
+    }
     pub fn new(size: usize) -> Self {
         assert!(size > 0);
         let nodes: Vec<_> = (0..size).map(|id| Node::new(id as u64)).collect();

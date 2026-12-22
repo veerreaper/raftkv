@@ -11,6 +11,7 @@ pub mod simulation;
 pub mod storage;
 pub mod timer;
 pub mod transport;
+pub mod visual;
 pub mod wire;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -23,6 +23,8 @@ The demo writes `message=survived failover`, stops node 0, elects node 1, and co
 
 ## Architecture
 
+Run `cargo run --locked -- visualize target/replay.html` and open that file in your browser for the recorded five-node failover replay. It includes play/pause, a timeline slider, keyboard stepping, speed selection, and light/dark themes. States come from the Rust simulator; interactive fault controls and packet animations are still pending.
+
 ```mermaid
 flowchart LR
   Client[KV commands] --> Leader[Leader progress]
