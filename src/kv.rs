@@ -1,5 +1,6 @@
 //! Deterministic KV application. Reads must also pass through the replicated log.
 use std::collections::BTreeMap;
+mod snapshot;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Operation {
