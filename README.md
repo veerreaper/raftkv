@@ -1,5 +1,8 @@
 # RaftKV
 
+![raftkv local demo](docs/demo.gif)
+
+
 [![CI](https://github.com/veerreaper/raftkv/actions/workflows/ci.yml/badge.svg)](https://github.com/veerreaper/raftkv/actions/workflows/ci.yml)
 
 A Rust implementation of Raft protocol transitions, durable journals, and a replicated key-value state machine, with reproducible fault scenarios.
