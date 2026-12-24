@@ -1,0 +1,18 @@
+<div class="controls" id="lab"><select id="target" aria-label="Node"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option></select>
+<button data-op="e">Elect</button><button data-op="w">Write</button><button data-op="r">Replicate</button><button data-op="x">Stop</button><button data-op="s">Restart</button><button data-op="p">Partition</button><button data-op="h">Heal</button><button data-op="">Reset</button></div>
+<small>Local simulation · Partition isolates the selected node. Actions branch from the current frame. Packet motion illustrates a round.</small>
+<script>
+let actions=[],busy=false
+document.querySelectorAll('[data-op]').forEach(button=>button.onclick=async()=>{
+ if(busy)return
+ busy=true;pause()
+ try{
+ const op=button.dataset.op
+ const next=op?[...actions.slice(0,index),op+$('target').value]:[]
+ const result=await fetch('/simulate/'+next.join(','))
+ if(!result.ok){$('label').textContent=await result.text();return}
+ const data=await result.json()
+ actions=next;frames.splice(0,frames.length,...data);index=frames.length-1;$('position').max=index;render()
+ }catch{$('label').textContent='Simulation unavailable'}finally{busy=false}
+})
+</script>

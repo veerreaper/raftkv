@@ -26,7 +26,7 @@ The demo writes `message=survived failover`, stops node 0, elects node 1, and co
 
 ## Architecture
 
-Run `cargo run --locked -- visualize target/replay.html` and open that file in your browser for the recorded five-node failover replay. It includes play/pause, a timeline slider, keyboard stepping, speed selection, and light/dark themes. States come from the Rust simulator; interactive fault controls and packet animations are still pending.
+Run `cargo run --locked -- visualize target/replay.html` and open that file in your browser for the recorded five-node failover replay. It includes play/pause, a timeline slider, keyboard stepping, speed selection, and light/dark themes. States come from the Rust simulator; the separate live lab below supports interactive faults.
 
 ```mermaid
 flowchart LR
@@ -92,3 +92,14 @@ The original portfolio brief is not yet complete. No throughput, availability, o
 `make dev` runs the demo. `make test` runs tests. `make check` checks formatting, Clippy, tests, and a release build. On systems without Make, use the equivalent Cargo commands in the Makefile.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CHANGELOG.md](CHANGELOG.md). Licensed under MIT.
+
+### Why an isolated leader cannot commit alone
+
+Run `cargo run --locked --release -- lab` and open http://127.0.0.1:7879. The browser sends a bounded list of steps to a private loopback simulator. It replays each sequence from scratch and checks safety after every step. This mode has no access to live servers or journals.
+
+1. Elect node 0, write once and replicate twice. The second round carries the updated commit index to followers.
+2. Partition node 0. A local write there cannot gather a majority.
+3. Elect node 1. Write and replicate twice on the majority side.
+4. Heal and replicate from node 1 until the logs converge. Use Stop and Restart to take individual nodes offline.
+
+The slider can branch from any earlier state. Reset after 128 actions. Packet animations illustrate synchronous election or replication rounds. They do not measure network latency. The separate queued-network test covers delayed and duplicated delivery.

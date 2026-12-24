@@ -1,7 +1,7 @@
 //! Self-contained HTML replay from actual simulator snapshots.
 use crate::simulation::Cluster;
 
-fn snapshot(cluster: &Cluster, label: &str) -> String {
+pub(crate) fn snapshot(cluster: &Cluster, label: &str) -> String {
     let nodes: Vec<_> = cluster.nodes.iter().enumerate().map(|(index, node)| {
         let terms: Vec<_> = node.log.iter().map(|entry| entry.term.to_string()).collect();
         format!("{{\"id\":{},\"term\":{},\"role\":\"{:?}\",\"alive\":{},\"commit\":{},\"log\":[{}]}}", node.id, node.term, node.role, cluster.is_alive(index), node.commit, terms.join(","))

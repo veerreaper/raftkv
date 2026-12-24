@@ -321,3 +321,4 @@ mod tests {
         assert_eq!(node.commit, 2);
     }
 }
+pub mod lab;
