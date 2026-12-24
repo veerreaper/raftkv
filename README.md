@@ -4,7 +4,7 @@
 
 A Rust implementation of Raft protocol transitions, durable journals, and a replicated key-value state machine, with reproducible fault scenarios.
 
-**Development version: not production-ready.** Network services, snapshots, queued network simulation, and the visualizer are still being implemented. The executable currently runs an in-process five-node demonstration.
+**Development version.** Use synthetic data on a trusted development machine. Both peer and client traffic use unauthenticated loopback TCP.
 
 Distributed writes must survive leader failure without changing committed history. RaftKV makes the protocol transitions and their tests inspectable. It currently provides a small simulation and persistence library for studying those behaviors.
 
@@ -48,7 +48,23 @@ flowchart LR
 
 `tests/queued_network.rs` independently schedules requests and replies with seeded drops, duplication, and reordering. Set `RAFTKV_ASYNC_SEEDS=10000` to run the CI workload (500 actions per seed). It checks historical election safety, committed-prefix agreement, leader completeness, and log matching, and rejects runs that never elect or commit. This harness currently keeps nodes in memory; it does not combine queued delivery with disk failure.
 
-`cargo build --locked --release` followed by `python scripts/tcp_failover.py` starts five independent loopback TCP processes, waits for a stable leader, kills it, and checks that a different leader emerges in a higher term. The script uses temporary journals and cleans up its processes. This checks network election liveness, not client write availability. It runs in Windows and Linux CI.
+`cargo build --locked --release` followed by `python scripts/tcp_failover.py` starts five loopback TCP processes and kills the leader during a ten-write workload. It checks the previous value of each write, a higher-term replacement leader, a replicated read, duplicate CAS, deletion and an absent read. It retries during elections. This allows a temporary pause in acknowledgments. The script uses temporary journals and cleans up its processes.
+
+### Use the client
+
+Run each of the first three commands in a separate terminal from the repository root. Use another terminal for the Python client.
+
+```sh
+cargo run --locked -- serve 0 a.journal 0=127.0.0.1:9010 1=127.0.0.1:9011 2=127.0.0.1:9012
+cargo run --locked -- serve 1 b.journal 0=127.0.0.1:9010 1=127.0.0.1:9011 2=127.0.0.1:9012
+cargo run --locked -- serve 2 c.journal 0=127.0.0.1:9010 1=127.0.0.1:9011 2=127.0.0.1:9012
+python scripts/client.py 9010,9011,9012 42 1 put city Delhi
+python scripts/client.py 9010,9011,9012 42 2 cas city Delhi Pune
+python scripts/client.py 9010,9011,9012 42 3 get city
+python scripts/client.py 9010,9011,9012 42 4 delete city
+```
+
+Use a distinct numeric client ID and increase the sequence after each completed operation. Keep both numbers and the command identical on timeout. PUT and DELETE return the prior value. CAS accepts a dash for absence. Requests are capped at 256 KiB and each node admits up to 64 pending clients. Stop each node with Ctrl+C and reuse the same journals and membership for restart.
 
 The `automatic_cluster` integration test drives five durable event engines with logical time, commits a write, drops the leader, waits for an automatic replacement, commits a read, and reopens the original journal before checking catch-up.
 
@@ -60,9 +76,9 @@ The journal test truncates the final record at each byte boundary and checks rec
 
 ## Remaining requirements
 
-- Authenticated remote deployment, concurrent network I/O, client network API, and network write-failover tests. The current development runtime provides randomized election timers, bounded RPC framing, per-I/O timeouts, durable dispatch, and loopback-only connections. Slow peers can delay its single-threaded event loop.
+- Authenticated remote deployment and concurrent network I/O. Slow peers can delay the single-threaded event loop. Completion currently replays retained commands for every result.
 - Physical journal reclamation, chunked snapshot transfer, automatic compaction policy, and bounded session retention. Embedded checkpoints, retained-prefix compaction, and single-frame follower snapshot installation are implemented and tested; see [checkpoint details](docs/checkpoints.md).
-- Queued message delay/drop/duplication/reordering simulation and persistent crash/restart integration.
+- Combine queued network faults with persistent crash/restart integration.
 - Broader linearizability history coverage, slow-disk and clock-skew scenarios, and sanitizer checks.
 - Live browser visualizer, trace playback, hero recording, measured benchmarks, and deployment documentation.
 

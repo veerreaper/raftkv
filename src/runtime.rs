@@ -1,14 +1,17 @@
 //! Single-threaded local development runtime. Slow peers can delay the event loop.
 use crate::{
+    Role,
+    client::{Clients, Completion},
     durable::DurableNode,
     engine::Engine,
+    kv::{Command, Outcome},
     timer::{Config, Timer},
     transport::{TcpTransport, Transport, bind},
     wire::{Message, read_frame, write_frame},
 };
 use std::{
     collections::BTreeMap,
-    io,
+    io::{self, Read, Write},
     net::SocketAddr,
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
@@ -39,6 +42,8 @@ pub fn serve(
     )
     .map_err(io::Error::other)?;
     let mut engine = Engine::new(node, timer, peers.keys().copied().collect());
+    let mut clients = Clients::new(64);
+    let mut waiting = BTreeMap::new();
     let start = Instant::now();
     let mut previous_role = engine.node.state().role.clone();
     let mut previous_term = engine.node.state().term;
@@ -53,7 +58,44 @@ pub fn serve(
                     }
                     stream.set_read_timeout(Some(Duration::from_millis(100)))?;
                     stream.set_write_timeout(Some(Duration::from_millis(100)))?;
-                    let request = match read_frame(&mut stream) {
+                    let mut header = [0; 4];
+                    if stream.read_exact(&mut header).is_err() {
+                        continue;
+                    }
+                    if &header == b"RKC1" {
+                        if stream.read_exact(&mut header).is_err() {
+                            continue;
+                        }
+                        let len = u32::from_be_bytes(header) as usize;
+                        if len > 256 * 1024 {
+                            continue;
+                        }
+                        let mut data = vec![0; len];
+                        if stream.read_exact(&mut data).is_err() {
+                            continue;
+                        }
+                        let Ok(command) = Command::decode(&data) else {
+                            let _ = stream.write_all(b"\0\0\0\x07INVALID");
+                            continue;
+                        };
+                        let client = command.client;
+                        if engine.node.state().role != Role::Leader || waiting.contains_key(&client)
+                        {
+                            let _ = stream.write_all(b"\0\0\0\x05RETRY");
+                            continue;
+                        }
+                        match clients.submit(&mut engine.node, command) {
+                            Ok(_) => {
+                                waiting.insert(client, (stream, Instant::now()));
+                            }
+                            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                                let _ = stream.write_all(b"\0\0\0\x05RETRY");
+                            }
+                            Err(e) => return Err(e),
+                        }
+                        continue;
+                    }
+                    let request = match read_frame(&mut header.as_slice().chain(&mut stream)) {
                         Ok(request) => request,
                         Err(_) => continue,
                     };
@@ -71,6 +113,31 @@ pub fn serve(
         for (peer, request) in engine.tick(now)? {
             if let Ok(reply) = transport.exchange(peer, &request) {
                 engine.response(peer, &request, &reply)?;
+            }
+        }
+        for client in waiting.keys().copied().collect::<Vec<_>>() {
+            let result = clients.poll(&engine.node, client)?;
+            let response = match result {
+                Completion::Pending if waiting[&client].1.elapsed() < Duration::from_secs(4) => {
+                    continue;
+                }
+                Completion::Pending | Completion::RetryUnknown => {
+                    clients.abandon(client);
+                    "RETRY".to_owned()
+                }
+                Completion::Committed(outcome) => match outcome {
+                    Outcome::Value(None) => "ABSENT".into(),
+                    Outcome::Value(Some(value)) => format!("VALUE {value}"),
+                    Outcome::Swapped(true) => "SWAPPED".into(),
+                    Outcome::Swapped(false) => "UNMATCHED".into(),
+                    Outcome::StaleRequest => "STALE".into(),
+                    Outcome::ReusedSequence => "CONFLICT".into(),
+                },
+            };
+            if let Some((mut socket, _)) = waiting.remove(&client) {
+                let _ = socket
+                    .write_all(&(response.len() as u32).to_be_bytes())
+                    .and_then(|_| socket.write_all(response.as_bytes()));
             }
         }
         if engine.node.state().role != previous_role || engine.node.state().term != previous_term {

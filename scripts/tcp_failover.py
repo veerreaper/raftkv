@@ -1,7 +1,7 @@
 """Run five real node processes, kill the elected leader, verify a replacement.
 
 Requires `cargo build --release` and Python 3.10+. Uses only loopback and temporary data.
-This checks election liveness, not client write availability or linearizability.
+Check successive write results and a final replicated read through leader loss.
 """
 import argparse
 import json
@@ -12,6 +12,8 @@ import socket
 import subprocess
 import tempfile
 import time
+from client import encode, request
+from concurrent.futures import ThreadPoolExecutor
 
 
 def main():
@@ -63,11 +65,29 @@ def main():
                 raise RuntimeError("no stable leader within 20 seconds")
 
             before = elected()
-            processes[before[0]].kill()
-            processes[before[0]].wait(timeout=5)
+            ports = [int(peer.rsplit(":", 1)[1]) for peer in peers]
+            def write(sequence):
+                result = request(ports, encode(7, sequence, "put", "counter", str(sequence)))
+                expected = "ABSENT" if sequence == 1 else f"VALUE {sequence-1}"
+                if result != expected:
+                    raise AssertionError((sequence, result, expected))
+
+            for sequence in range(1, 4):
+                write(sequence)
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                writer = pool.submit(lambda: [write(i) for i in range(4, 11)])
+                time.sleep(0.08)
+                processes[before[0]].kill()
+                processes[before[0]].wait(timeout=5)
+                writer.result()
+            assert request(ports, encode(7, 11, "get", "counter")) == "VALUE 10"
+            cas = encode(7, 12, "cas", "counter", "10", "11")
+            assert request(ports, cas) == request(ports, cas) == "SWAPPED"
+            assert request(ports, encode(7, 13, "delete", "counter")) == "VALUE 11"
+            assert request(ports, encode(7, 14, "get", "counter")) == "ABSENT"
             after = elected(excluded=before[0])
             assert before[0] != after[0] and after[1] > before[1]
-            print(json.dumps({"nodes": 5, "initial_leader": before[0], "initial_term": before[1],
+            print(json.dumps({"nodes": 5, "writes": 10, "initial_leader": before[0], "initial_term": before[1],
                               "replacement_leader": after[0], "replacement_term": after[1], "result": "passed"}))
         except Exception:
             for i in range(len(processes)):
